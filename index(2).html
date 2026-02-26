@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bioinformática: Mapa Conceptual Estático</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&family=Plus+Jakarta+Sans:wght@400;600;800&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #0a0e27;
+            color: #fff;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Título */
+        header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 100;
+            pointer-events: none;
+        }
+
+        h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.6rem;
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(12px);
+            padding: 15px 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 25px rgba(0, 251, 255, 0.2);
+            border-left: 6px solid #00fbff;
+            color: #fff;
+        }
+
+        /* Buscador */
+        #searchContainer {
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            width: 420px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 2.5px solid #00fbff;
+            border-radius: 40px;
+            padding: 12px 25px;
+            box-shadow: 0 0 30px rgba(0, 251, 255, 0.15);
+            backdrop-filter: blur(10px);
+        }
+
+        #searchInput {
+            width: 100%;
+            background: transparent;
+            border: none;
+            outline: none;
+            font-size: 16px;
+            font-weight: 600;
+            color: #fff;
+        }
+
+        /* Tooltip debajo de los círculos */
+        #conceptTooltip {
+            position: absolute;
+            background: rgba(15, 23, 42, 0.98);
+            border: 2px solid #ff4d4d;
+            border-radius: 10px;
+            padding: 10px 14px;
+            width: 220px;
+            display: none;
+            z-index: 2000;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+            pointer-events: none;
+            backdrop-filter: blur(8px);
+            color: #f1f5f9;
+            line-height: 1.4;
+            text-align: center;
+            font-size: 0.85rem;
+        }
+
+        #conceptTooltip strong {
+            display: block;
+            color: #ff4d4d;
+            margin-bottom: 5px;
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        /* Grafo */
+        .link {
+            stroke: #1e293b;
+            stroke-width: 2.5px;
+            stroke-opacity: 0.5;
+            transition: all 0.3s ease;
+        }
+
+        @keyframes flow-glow {
+            0% {
+                stroke-opacity: 1;
+                filter: drop-shadow(0 0 5px #00fbff);
+                stroke-width: 5px;
+            }
+
+            50% {
+                stroke-opacity: 0.7;
+                filter: drop-shadow(0 0 18px #00fbff);
+                stroke-width: 6px;
+            }
+
+            100% {
+                stroke-opacity: 1;
+                filter: drop-shadow(0 0 5px #00fbff);
+                stroke-width: 5px;
+            }
+        }
+
+        .link.highlight {
+            stroke: #00fbff;
+            animation: flow-glow 1.2s infinite ease-in-out;
+        }
+
+        /* VERBOS ESTÁTICOS */
+        .verb-label {
+            fill: #ff5555;
+            font-weight: 800;
+            font-size: 13px;
+            text-anchor: middle;
+            paint-order: stroke;
+            stroke: rgba(10, 14, 39, 0.9);
+            stroke-width: 4px;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 1;
+            /* SIEMPRE VISIBLE */
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Nodos */
+        .node circle {
+            cursor: pointer;
+            stroke: rgba(255, 255, 255, 0.15);
+            stroke-width: 4px;
+            filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .node:hover circle {
+            transform: scale(1.12);
+            stroke: #fff;
+            stroke-width: 6px;
+            filter: drop-shadow(0 0 20px currentColor);
+        }
+
+        .node text {
+            fill: #fff;
+            font-size: 14px;
+            font-weight: 800;
+            text-anchor: middle;
+            pointer-events: none;
+            text-shadow: 0 2px 5px #000;
+        }
+
+        .search-match circle {
+            stroke: #00fbff !important;
+            stroke-width: 12px !important;
+            filter: drop-shadow(0 0 30px #00fbff) !important;
+        }
+
+        /* Marcadores */
+        .marker-path {
+            fill: #1e293b;
+            transition: fill 0.3s;
+        }
+
+        .marker-active {
+            fill: #00fbff;
+            filter: drop-shadow(0 0 5px #00fbff);
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <h1>🧬 Bioinformática: Mapa Conceptual</h1>
+    </header>
+
+    <div id="searchContainer">
+        <input type="text" id="searchInput" placeholder="Concepto o número (ej: 1, 15)...">
+    </div>
+
+    <div id="conceptTooltip"></div>
+    <svg id="canvas" style="width: 100vw; height: 100vh;"></svg>
+
+    <script>
+        const nodes = [
+            { id: 1, name: "Búsqueda de Secuencias", group: 1, concept: "Proceso principal de recuperación de información de bases de datos biológicas." },
+            { id: 2, name: "NCBI-Entrez", group: 1, concept: "Portal integrado de búsqueda del NCBI." },
+            { id: 3, name: "Nucleotide DB", group: 1, concept: "Base de datos de secuencias de ADN y ARN." },
+            { id: 4, name: "Gene DB", group: 1, concept: "Base de datos con información sobre genes y sus funciones." },
+            { id: 5, name: "Formatos de Archivo", group: 1, concept: "Estándares como FASTA y GenBank para datos genéticos." },
+            { id: 6, name: "Procariotas", group: 1, concept: "Genomas simples sin núcleo definido." },
+            { id: 7, name: "Eucariotas", group: 1, concept: "Genomas complejos con núcleo y estructura de exones." },
+            { id: 8, name: "Locus", group: 1, concept: "Metadatos esenciales: nombre, versión y longitud." },
+            { id: 9, name: "Features", group: 1, concept: "Anotaciones biológicas: genes, señales y exones." },
+            { id: 10, name: "Origin", group: 1, concept: "La secuencia cruda de bases del registro." },
+            { id: 11, name: "Flujo de Trabajo", group: 2, concept: "Procesos secuenciales desde la muestra hasta el análisis." },
+            { id: 12, name: "Lab Prep", group: 2, concept: "Extracción y purificación del material genético." },
+            { id: 13, name: "Secuenciación", group: 2, concept: "Tecnología de lectura de las bases nitrogenadas." },
+            { id: 14, name: "Calidad", group: 2, concept: "Filtrado de lecturas para asegurar precisión." },
+            { id: 15, name: "Alineamiento", group: 2, concept: "Mapeo de secuencias contra una referencia." },
+            { id: 16, name: "Variantes", group: 2, concept: "Detección de mutaciones y polimorfismos." },
+            { id: 17, name: "Anotación", group: 2, concept: "Finalización con significado biológico funcional." },
+            { id: 18, name: "Técnicas", group: 3, concept: "Métodos para hallar similitudes entre secuencias." },
+            { id: 19, name: "Global", group: 3, concept: "Alineamiento de toda la longitud de la secuencia." },
+            { id: 20, name: "Local", group: 3, concept: "Búsqueda de sub-regiones altamente similares." },
+            { id: 21, name: "Pares", group: 3, concept: "Comparación entre exactamente dos secuencias." },
+            { id: 22, name: "Múltiple", group: 3, concept: "Comparación de tres o más secuencias (MSA)." },
+            { id: 23, name: "DotPlot", group: 3, concept: "Visualización gráfica de similitudes diagonales." },
+            { id: 24, name: "BLAST", group: 3, concept: "Herramienta heurística veloz para búsquedas." },
+            { id: 25, name: "Clustal", group: 3, concept: "Software estándar para alineamientos múltiples." },
+            { id: 26, name: "Scoring", group: 3, concept: "Cálculos basados en Match, Mismatch y Gaps." },
+            { id: 27, name: "Matrices", group: 3, concept: "Tablas de evaluación como PAM o BLOSUM." },
+            { id: 28, name: "Variaciones", group: 4, concept: "Diferencias genómicas dentro de una especie." },
+            { id: 29, name: "SNPs", group: 4, concept: "Cambio puntual de un solo nucleótido." },
+            { id: 30, name: "Indels", group: 4, concept: "Inserciones o deleciones de pequeñas regiones." },
+            { id: 31, name: "Inversiones", group: 4, concept: "Giro de 180 grados de un segmento de ADN." },
+            { id: 32, name: "Translocaciones", group: 4, concept: "Movimiento de fragmentos entre cromosomas." },
+            { id: 33, name: "CNVs", group: 4, concept: "Variación en el número de copias de un gen." },
+            { id: 34, name: "Estructural", group: 4, concept: "Identificación de la ubicación física de genes." },
+            { id: 35, name: "Funcional", group: 4, concept: "Determinación de la función del gen detectado." },
+            { id: 36, name: "Browsers", group: 4, concept: "Visualizadores interactivos tipo IGV." },
+            { id: 37, name: "Visores", group: 4, concept: "Herramientas de genómica comparativa." }
+        ];
+
+        const links = [
+            { source: 1, target: 2, verb: "usa" }, { source: 2, target: 3, verb: "accede" }, { source: 2, target: 4, verb: "accede" },
+            { source: 2, target: 5, verb: "genera" }, { source: 1, target: 6, verb: "filtra" }, { source: 1, target: 7, verb: "filtra" },
+            { source: 1, target: 8, verb: "analiza" }, { source: 8, target: 9, verb: "contiene" }, { source: 9, target: 10, verb: "lleva a" },
+            { source: 11, target: 12, verb: "inicia" }, { source: 12, target: 13, verb: "habilita" }, { source: 13, target: 14, verb: "requiere" },
+            { source: 14, target: 15, verb: "permite" }, { source: 15, target: 16, verb: "detecta" }, { source: 16, target: 17, verb: "concluye" },
+            { source: 1, target: 11, verb: "implica" }, { source: 1, target: 18, verb: "requiere" }, { source: 1, target: 28, verb: "permite" }
+        ];
+
+        for (let i = 1; i < nodes.length; i++) {
+            if (!links.find(l => (l.source === i && l.target === i + 1) || (l.source.id === i && l.target.id === i + 1))) {
+                links.push({ source: i, target: i + 1, verb: "sigue", consecutive: true });
+            }
+        }
+
+        const width = window.innerWidth, height = window.innerHeight;
+        const svg = d3.select("#canvas");
+        const g = svg.append("g");
+
+        const zoom = d3.zoom().scaleExtent([0.1, 4]).on("zoom", (e) => g.attr("transform", e.transform));
+        svg.call(zoom);
+
+        const sim = d3.forceSimulation(nodes)
+            .force("link", d3.forceLink(links).id(d => d.id).distance(200))
+            .force("charge", d3.forceManyBody().strength(-1500))
+            .force("center", d3.forceCenter(width / 2, height / 2))
+            .force("collide", d3.forceCollide().radius(110));
+
+        const defs = svg.append("defs");
+        defs.selectAll("marker")
+            .data(["normal", "active"])
+            .enter().append("marker")
+            .attr("id", d => `arrow-${d}`)
+            .attr("viewBox", "0 -5 10 10")
+            .attr("refX", 38)
+            .attr("markerWidth", 5)
+            .attr("markerHeight", 5)
+            .attr("orient", "auto")
+            .append("path")
+            .attr("d", "M0,-5L10,0L0,5")
+            .attr("class", d => d === "active" ? "marker-path marker-active" : "marker-path");
+
+        const link = g.append("g").selectAll("line")
+            .data(links).enter().append("line")
+            .attr("class", "link")
+            .attr("marker-end", "url(#arrow-normal)");
+
+        const verb = g.append("g").selectAll("text")
+            .data(links).enter().append("text")
+            .attr("class", "verb-label")
+            .text(d => d.verb);
+
+        const node = g.append("g").selectAll("g")
+            .data(nodes).enter().append("g")
+            .attr("class", "node")
+            .call(d3.drag()
+                .on("start", (ev, d) => { if (!ev.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+                .on("drag", (ev, d) => { d.fx = ev.x; d.fy = ev.y; })
+                .on("end", (ev, d) => { if (!ev.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+        const colors = ["#00fbff", "#9c27b0", "#4caf50", "#e91e63"];
+        node.append("circle")
+            .attr("r", 52)
+            .attr("fill", d => colors[d.group - 1] || "#94a3b8")
+            .on("mouseover", (ev, d) => {
+                const tooltip = document.getElementById("conceptTooltip");
+                tooltip.innerHTML = `<strong>${d.id}. ${d.name}</strong>${d.concept}`;
+                tooltip.style.display = "block";
+
+                // POSICIÓN ESTÁTICA DEBAJO DEL CÍRCULO
+                tooltip.style.left = (d.x * sim.alphaTarget(0).alpha() + width / 2 - 110) + "px"; // Ajuste dinámico
+                // Usamos las coordenadas de pantalla reales
+                const rect = ev.target.getBoundingClientRect();
+                tooltip.style.left = (rect.left + rect.width / 2 - 110) + "px";
+                tooltip.style.top = (rect.bottom + 15) + "px";
+
+                link.classed("highlight", l => l.source.id === d.id)
+                    .attr("marker-end", l => l.source.id === d.id ? "url(#arrow-active)" : "url(#arrow-normal)");
+            })
+            .on("mouseout", () => {
+                document.getElementById("conceptTooltip").style.display = "none";
+                link.classed("highlight", false)
+                    .attr("marker-end", "url(#arrow-normal)");
+            });
+
+        node.append("text").attr("class", "node-id").attr("dy", "-0.2em").text(d => d.id);
+        node.append("text").attr("dy", "1.25em").text(d => d.name.substring(0, 10) + "...");
+
+        sim.on("tick", () => {
+            link.attr("x1", d => d.source.x).attr("y1", d => d.source.y)
+                .attr("x2", d => d.target.x).attr("y2", d => d.target.y);
+            verb.attr("x", d => (d.source.x + d.target.x) / 2).attr("y", d => (d.source.y + d.target.y) / 2);
+            node.attr("transform", d => `translate(${d.x},${d.y})`);
+        });
+
+        document.getElementById("searchInput").addEventListener("input", (ev) => {
+            const q = ev.target.value.toLowerCase();
+            node.classed("search-match", false);
+            if (!q) return;
+            const match = nodes.find(n => n.id.toString() === q || n.name.toLowerCase().includes(q));
+            if (match) {
+                const el = node.filter(d => d.id === match.id);
+                el.classed("search-match", true);
+                svg.transition().duration(800).call(zoom.transform, d3.zoomIdentity.translate(width / 2, height / 2).scale(1.2).translate(-match.x, -match.y));
+            }
+        });
+
+        window.addEventListener("resize", () => {
+            const w = window.innerWidth, h = window.innerHeight;
+            svg.attr("width", w).attr("height", h);
+            sim.force("center", d3.forceCenter(w / 2, h / 2)).restart();
+        });
+    </script>
+</body>
+
+</html>
